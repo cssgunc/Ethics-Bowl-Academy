@@ -31,3 +31,8 @@ admin.initializeApp();
 // Debate Functions use createDebateSession/updateDebateSession from
 // "./debateSessions" after verifying the caller's UID and module access.
 export {debateTurn} from "./debateTurn";
+
+// Classroom operations
+// Teachers read their students' progress through this callable, because the
+// rules only let each student read their own progress documents.
+export {getClassroomProgress} from "./classroomProgress";
