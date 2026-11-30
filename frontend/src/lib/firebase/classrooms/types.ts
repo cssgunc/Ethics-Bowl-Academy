@@ -52,3 +52,12 @@ export interface StudentClassroomMembership {
   teacherId: string;
   joinedAt: Timestamp;
 }
+
+// A student's view of a classroom they joined, assembled from their private index
+// and the classroom document (which carries the teacher's display name).
+export interface EnrolledClassroom {
+  classroomId: string;
+  classroomName: string;
+  teacherDisplayName: string;
+  joinedAt: Timestamp | null;
+}

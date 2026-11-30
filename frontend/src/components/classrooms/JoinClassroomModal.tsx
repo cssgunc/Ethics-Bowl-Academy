@@ -46,9 +46,11 @@ function getFriendlyError(error: unknown): string {
 interface JoinClassroomModalProps {
   user: User;
   onClose: () => void;
+  // Called after a successful join so the page can refresh its classroom list.
+  onJoined?: () => void;
 }
 
-export default function JoinClassroomModal({ user, onClose }: JoinClassroomModalProps) {
+export default function JoinClassroomModal({ user, onClose, onJoined }: JoinClassroomModalProps) {
   const [joinCode, setJoinCode] = useState("");
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState("");
@@ -68,6 +70,7 @@ export default function JoinClassroomModal({ user, onClose }: JoinClassroomModal
     try {
       const result = await joinClassroom(user.id, user.displayName, user.email, joinCode);
       setJoinedClassroom(result);
+      onJoined?.();
     } catch (joinError) {
       setError(getFriendlyError(joinError));
     } finally {

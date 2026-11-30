@@ -18,7 +18,9 @@ jest.mock("firebase/firestore", () => {
   return { ...actual, getDocFromServer: jest.fn(actual.getDocFromServer) };
 });
 import * as config from "../firebaseConfig";
-import { createClassroom, createClassroomAttemptId, getOwnedClassrooms } from "../db-operations";
+import {
+  createClassroom, createClassroomAttemptId, getClassroomMembers, getEnrolledClassrooms, getOwnedClassrooms,
+} from "../db-operations";
 
 let environment: RulesTestEnvironment;
 const teacherId = "teacher";
@@ -408,4 +410,30 @@ it("denies classroom edits/deletes, code mutation, index mutation, and membershi
   await assertFails(updateDoc(doc(student, "classrooms", "classroom", "members", studentId), { status: "inactive" }));
   await assertFails(deleteDoc(doc(teacher, "classrooms", "classroom", "members", studentId)));
   await assertFails(setDoc(doc(teacher, "classrooms", "classroom", "polls", "poll"), { question: "Future" }));
+});
+
+it("lists the roster for the owning teacher only", async () => {
+  await seed();
+  await join(client(studentId));
+  const roster = await getClassroomMembers(teacherId, "classroom");
+  expect(roster).toHaveLength(1);
+  expect(roster[0]).toMatchObject({ userId: studentId, displayName: "Student", email: "student@example.com" });
+  expect(roster[0].joinedAt.toDate()).toBeInstanceOf(Date);
+
+  useClient(studentId);
+  await expect(getClassroomMembers(studentId, "classroom")).rejects.toThrow(
+    "Your session may have expired. Please sign in again.",
+  );
+});
+
+it("lists a student's enrolled classrooms with the teacher name, excluding classrooms they own", async () => {
+  await seed();
+  await join(client(studentId));
+  useClient(studentId);
+  await createClassroom(studentId, "Student who teaches", "My classroom");
+  expect(await getEnrolledClassrooms(studentId)).toEqual([
+    { classroomId: "classroom", classroomName: "Ethics", teacherDisplayName: "Teacher", joinedAt: expect.any(Timestamp) },
+  ]);
+  useClient(teacherId);
+  expect(await getEnrolledClassrooms(teacherId)).toEqual([]);
 });

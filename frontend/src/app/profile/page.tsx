@@ -21,6 +21,9 @@ import {
 import Image from "next/image";
 import Button from "@mui/material/Button";
 import JoinClassroomModal from "../../components/classrooms/JoinClassroomModal";
+import CreateClassroomModal from "../../components/classrooms/CreateClassroomModal";
+import TeachingClassroomsList from "../../components/classrooms/TeachingClassroomsList";
+import EnrolledClassroomsList from "../../components/classrooms/EnrolledClassroomsList";
 
 // Force dynamic rendering to prevent static generation issues with Firebase Auth
 export const dynamic = 'force-dynamic';
@@ -34,6 +37,9 @@ export default function ProfilePage() {
   >({});
   const [loading, setLoading] = useState(true);
   const [joinClassroomOpen, setJoinClassroomOpen] = useState(false);
+  const [createClassroomOpen, setCreateClassroomOpen] = useState(false);
+  const [teachingRefreshKey, setTeachingRefreshKey] = useState(0);
+  const [enrolledRefreshKey, setEnrolledRefreshKey] = useState(0);
 
   useEffect(() => {
     // 1️⃣ Watch for Auth state (get current user)
@@ -171,15 +177,26 @@ export default function ProfilePage() {
           </div>
         )}
 
-        {/* MODULE PROGRESS */}
-        <Box sx={{ mb: 4 }}>
-          <Box component="h2" sx={{ fontSize: "1.5rem", fontWeight: 600, mb: 2 }}>
-            Classrooms
+        {/* CLASSROOMS (roles are per classroom: anyone can create one or join one) */}
+        {user && (
+          <Box sx={{ mb: 4 }}>
+            <Box component="h2" sx={{ fontSize: "1.5rem", fontWeight: 600, mb: 2 }}>
+              Classrooms
+            </Box>
+            <div className="flex flex-col sm:flex-row gap-3 mb-6">
+              <Button variant="contained" onClick={() => setCreateClassroomOpen(true)}>
+                Create a classroom
+              </Button>
+              <Button variant="outlined" onClick={() => setJoinClassroomOpen(true)}>
+                Join a classroom
+              </Button>
+            </div>
+            <TeachingClassroomsList userId={user.id} refreshKey={teachingRefreshKey} />
+            <EnrolledClassroomsList userId={user.id} refreshKey={enrolledRefreshKey} />
           </Box>
-          <Button variant="contained" onClick={() => setJoinClassroomOpen(true)}>
-            I am a student
-          </Button>
-        </Box>
+        )}
+
+        {/* MODULE PROGRESS */}
 
         <Box>
           <Box
@@ -241,7 +258,18 @@ export default function ProfilePage() {
         </div>
       </div>
       {joinClassroomOpen && user && (
-        <JoinClassroomModal user={user} onClose={() => setJoinClassroomOpen(false)} />
+        <JoinClassroomModal
+          user={user}
+          onClose={() => setJoinClassroomOpen(false)}
+          onJoined={() => setEnrolledRefreshKey((key) => key + 1)}
+        />
+      )}
+      {createClassroomOpen && user && (
+        <CreateClassroomModal
+          user={user}
+          onClose={() => setCreateClassroomOpen(false)}
+          onChanged={() => setTeachingRefreshKey((key) => key + 1)}
+        />
       )}
     </div>
   );

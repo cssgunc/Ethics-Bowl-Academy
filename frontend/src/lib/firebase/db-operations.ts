@@ -1,7 +1,13 @@
 // Client-side db operations
 
 import { auth, db } from "./firebaseConfig";
-import type { Classroom, UserClassroomMembership } from "./classrooms/types";
+import type {
+  Classroom,
+  ClassroomMember,
+  EnrolledClassroom,
+  StudentClassroomMembership,
+  UserClassroomMembership,
+} from "./classrooms/types";
 
 import {
   collection,
@@ -286,6 +292,54 @@ export async function getOwnedClassrooms(userId: string): Promise<Classroom[]> {
     return classrooms
       .filter((classroom): classroom is Classroom => classroom !== null)
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id));
+  } catch (error) {
+    throw classroomOperationError(error, "Unable to load your classrooms. Please try again.");
+  }
+}
+
+// Only the owning teacher may list members; rules deny everyone else.
+export async function getClassroomMembers(
+  teacherId: string,
+  classroomId: string,
+): Promise<ClassroomMember[]> {
+  const database = requireClassroomUser(teacherId);
+  try {
+    const snapshot = await getDocsFromServer(collection(database, "classrooms", classroomId, "members"));
+    return snapshot.docs
+      .map((entry) => ({ ...entry.data(), userId: entry.id }) as ClassroomMember)
+      .sort(
+        (a, b) =>
+          (a.displayName || a.email).localeCompare(b.displayName || b.email) ||
+          a.userId.localeCompare(b.userId),
+      );
+  } catch (error) {
+    throw classroomOperationError(error, "Unable to load this classroom's roster. Please try again.");
+  }
+}
+
+export async function getEnrolledClassrooms(userId: string): Promise<EnrolledClassroom[]> {
+  const database = requireClassroomUser(userId);
+  try {
+    const index = await getDocsFromServer(
+      query(collection(database, "users", userId, "classrooms"), where("role", "==", "student")),
+    );
+    const classrooms = await Promise.all(
+      index.docs.map(async (entry): Promise<EnrolledClassroom> => {
+        const membership = entry.data() as StudentClassroomMembership;
+        // The classroom document is the source of the teacher's name and current title.
+        const snapshot = await getDocFromServer(doc(database, "classrooms", entry.id));
+        const classroom = snapshot.exists() ? (snapshot.data() as Classroom) : null;
+        return {
+          classroomId: entry.id,
+          classroomName: classroom?.name || membership.classroomName,
+          teacherDisplayName: classroom?.teacherDisplayName || "",
+          joinedAt: membership.joinedAt ?? null,
+        };
+      }),
+    );
+    return classrooms.sort(
+      (a, b) => a.classroomName.localeCompare(b.classroomName) || a.classroomId.localeCompare(b.classroomId),
+    );
   } catch (error) {
     throw classroomOperationError(error, "Unable to load your classrooms. Please try again.");
   }
