@@ -124,15 +124,16 @@ export const joinClassroom = async (
 };
 
 // ✅ Helper: normalize any step coming from Firestore
-function normalizeStepFromFirestore(id: string, data: any): Step {
+function normalizeStepFromFirestore(moduleId: string, id: string, data: any): Step {
   if (data?.type === "sorting") {
     return {
-      id,
       ...data,
+      id,
+      moduleId,
       answerKey: data.answerKey ?? {},
     } as Step;
   }
-  return { id, ...data } as Step;
+  return { ...data, id, moduleId } as Step;
 }
 
 // Classroom operations. Roles belong to classroom indexes, never the user document.
@@ -383,7 +384,7 @@ export const getStepById = async (
   if (!stepDoc.exists()) throw new Error("Step not found");
 
   const data = stepDoc.data() as any;
-  return normalizeStepFromFirestore(stepDoc.id, data);
+  return normalizeStepFromFirestore(moduleId, stepDoc.id, data);
 };
 
 // Get steps by module ID (queries all step subcollections)
@@ -398,7 +399,7 @@ export const getStepsByModuleId = async (moduleId: string): Promise<Step[]> => {
 
       const steps = stepsSnapshot.docs.map((d) => {
         const data = d.data() as any;
-        return normalizeStepFromFirestore(d.id, data);
+        return normalizeStepFromFirestore(moduleId, d.id, data);
       });
 
       allSteps.push(...steps);
@@ -418,6 +419,7 @@ export const createStep = async (
 
   const newStep = {
     ...stepData,
+    moduleId,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
@@ -437,7 +439,7 @@ export const createStep = async (
     });
   }
 
-  return { id: stepDocRef.id, ...stepData } as Step;
+  return { ...stepData, id: stepDocRef.id, moduleId } as Step;
 };
 
 export const updateStep = async (

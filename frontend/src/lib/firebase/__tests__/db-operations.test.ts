@@ -300,21 +300,21 @@ describe("Debate persistence", () => {
     (getDocs as jest.Mock).mockResolvedValue({ docs: [] });
     (addDoc as jest.Mock).mockResolvedValue({ id: "new-debate" });
   });
-  it("creates a debate and increments the module count", async () => {
-    expect(await createStep("module1", debate)).toEqual({ id: "new-debate", ...debate });
-    expect(addDoc).toHaveBeenCalledWith("modules/module1/debates", { ...debate, createdAt: "TIMESTAMP", updatedAt: "TIMESTAMP" });
+  it("creates a debate under the saved module even if the draft had a placeholder parent", async () => {
+    expect(await createStep("module1", { ...debate, moduleId: "new-module" })).toEqual({ id: "new-debate", ...debate, moduleId: "module1" });
+    expect(addDoc).toHaveBeenCalledWith("modules/module1/debates", { ...debate, moduleId: "module1", createdAt: "TIMESTAMP", updatedAt: "TIMESTAMP" });
     expect(updateDoc).toHaveBeenCalledWith("modules/module1", expect.objectContaining({ stepCount: 2 }));
   });
   it("loads a debate by ID and with its module, including additional resources", async () => {
-    expect(await getStepById("module1", "debate1", "debate")).toMatchObject({ id: "debate1", ...debate });
+    expect(await getStepById("module1", "debate1", "debate")).toMatchObject({ id: "debate1", ...debate, moduleId: "module1" });
     expect(getDoc).toHaveBeenCalledWith("modules/module1/debates/debate1");
     (getDocs as jest.Mock).mockImplementation(async (path) => ({ docs:
-      path.endsWith("/debates") ? [{ id: "debate1", data: () => debate }] :
+      path.endsWith("/debates") ? [{ id: "debate1", data: () => ({ ...debate, moduleId: "new-module" }) }] :
       path.endsWith("/additionalResources") ? [{ id: "resources1", data: () => ({ type: "additionalResources", order: 2 }) }] : []
     }));
     const steps = await getStepsByModuleId("module1");
     expect(steps.map((step) => step.id)).toEqual(["debate1", "resources1"]);
-    expect(steps[0]).toMatchObject(debate);
+    expect(steps[0]).toMatchObject({ ...debate, moduleId: "module1" });
   });
   it("edits payloads and reorders debates without changing their creator", async () => {
     await updateStep("module1", "debate1", "debate", { ...debate, maxStudentTurns: 10, order: 3 });
