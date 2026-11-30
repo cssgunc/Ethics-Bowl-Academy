@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useState, useEffect } from "react";
 import { Box, Typography, Button, useTheme } from "@mui/material";
 import {
   getModuleById,
@@ -49,12 +49,19 @@ export default function ModuleContentMUI({
   const [userProgress, setUserProgress] = useState<UserProgress | null>(null);
   const [showSteps, setShowSteps] = useState(false);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
-  const [debateReady, setDebateReady] = useState(false);
+  const [readyDebateKey, setReadyDebateKey] = useState<string | null>(null);
   const [freeResponsesByStepId, setFreeResponsesByStepId] = useState<
     Record<string, string>
   >({});
   const [nextEnabled, setNextEnabled] = useState(true);
   const theme = useTheme();
+  const activeStep = showSteps ? steps[currentStepIndex] : undefined;
+  const debateKey = activeStep?.type === "debate"
+    ? JSON.stringify([userId, moduleId, activeStep.id])
+    : null;
+  const handleDebateReadyChange = useCallback((ready: boolean) => {
+    setReadyDebateKey(ready ? debateKey : null);
+  }, [debateKey]);
 
   const handleStartModule = async () => {
     if (!userId || !moduleId) return;
@@ -163,14 +170,12 @@ export default function ModuleContentMUI({
     const s = steps[currentStepIndex];
     const alreadyCompleted = userProgress?.completedStepIds?.includes(s.id);
 
-    if (s.type === "debate") {
-      setNextEnabled(debateReady);
-    } else if (s.type === "sorting") {
+    if (s.type === "sorting") {
       setNextEnabled(alreadyCompleted || s.isOptional ? true : false);
-    } else if (s.type !== "quiz") {
+    } else if (s.type !== "quiz" && s.type !== "debate") {
       setNextEnabled(true);
     }
-  }, [showSteps, steps, currentStepIndex, userProgress, debateReady]);
+  }, [showSteps, steps, currentStepIndex, userProgress]);
 
   // Keep user progress updated
   const refreshProgress = () => {
@@ -198,11 +203,14 @@ export default function ModuleContentMUI({
   };
 
   // Step View with Navigation
-  if (showSteps && steps.length > 0) {
-    const currentStep = steps[currentStepIndex];
+  if (activeStep) {
+    const currentStep = activeStep;
+    const canAdvance = currentStep.type === "debate"
+      ? currentStep.isOptional || userProgress?.completedStepIds.includes(currentStep.id) || debateKey === readyDebateKey
+      : nextEnabled;
 
     const handlePrevious = async () => {
-      setDebateReady(false);
+      setReadyDebateKey(null);
       setNextEnabled(true);
       if (currentStepIndex > 0) {
         setCurrentStepIndex(currentStepIndex - 1);
@@ -214,9 +222,9 @@ export default function ModuleContentMUI({
     };
 
     const handleNext = async () => {
-      if (currentStep.type === "debate" && !debateReady) return;
-      setDebateReady(false);
+      if (!canAdvance) return;
       await markStepCompleted(userId, moduleId, currentStep.id);
+      setReadyDebateKey(null);
       if (currentStepIndex < steps.length - 1) {
         setCurrentStepIndex(currentStepIndex + 1);
         refreshProgress();
@@ -295,7 +303,7 @@ export default function ModuleContentMUI({
             Step {currentStepIndex + 1} of {steps.length}
           </Typography>
           {currentStepIndex === steps.length - 1 ? (
-            nextEnabled ? (
+            canAdvance ? (
               <Button
                 variant="contained"
                 onClick={handleNext}
@@ -328,7 +336,7 @@ export default function ModuleContentMUI({
                 Finish
               </Button>
             )
-          ) : nextEnabled ? (
+          ) : canAdvance ? (
             <Button
               variant="contained"
               onClick={handleNext}
@@ -387,7 +395,12 @@ export default function ModuleContentMUI({
             }}
           >
             {currentStep.type === "debate" && (
-              <DebateStepView key={currentStep.id} step={currentStep} onReadyChange={setDebateReady} />
+              <DebateStepView
+                key={debateKey}
+                step={currentStep}
+                userId={userId}
+                onReadyChange={handleDebateReadyChange}
+              />
             )}
             {currentStep.type === "video" && (
               <VideoStepView step={currentStep as VideoStep} />

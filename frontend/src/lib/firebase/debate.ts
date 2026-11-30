@@ -1,5 +1,18 @@
+import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
 import { getFunctions, httpsCallable } from 'firebase/functions';
-import { app } from './firebaseConfig';
+import { app, db } from './firebaseConfig';
+
+export interface DebateMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+interface DebateSession {
+  id: string;
+  messages: DebateMessage[];
+  studentTurnCount: number;
+  status: 'active' | 'complete';
+}
 
 export interface DebateMessageRequest {
   moduleId: string;
@@ -13,6 +26,21 @@ export interface DebateMessageResponse {
   reply: string;
   studentTurnCount: number;
   isComplete: boolean;
+}
+
+export async function getLatestDebateSession(userId: string, moduleId: string, stepId: string): Promise<DebateSession | null> {
+  if (!db) throw new Error('Debate service is unavailable. Please try again later.');
+
+  const sessions = collection(db, 'users', userId, 'debateSessions');
+  const latest = query(
+    sessions,
+    where('moduleId', '==', moduleId),
+    where('stepId', '==', stepId),
+    orderBy('updatedAt', 'desc'),
+    limit(1),
+  );
+  const [session] = (await getDocs(latest)).docs;
+  return session ? { ...session.data(), id: session.id } as DebateSession : null;
 }
 
 export async function sendDebateMessage(request: DebateMessageRequest): Promise<DebateMessageResponse> {

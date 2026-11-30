@@ -1,7 +1,12 @@
-import { sendDebateMessage } from '../debate';
+import { getLatestDebateSession, sendDebateMessage } from '../debate';
+import { collection, getDocs, limit, orderBy, query, where } from 'firebase/firestore';
 import { httpsCallable } from 'firebase/functions';
 
-jest.mock('../firebaseConfig', () => ({ app: {} }));
+jest.mock('../firebaseConfig', () => ({ app: {}, db: {} }));
+jest.mock('firebase/firestore', () => ({
+  collection: jest.fn(), getDocs: jest.fn(), limit: jest.fn(),
+  orderBy: jest.fn(), query: jest.fn(), where: jest.fn(),
+}));
 jest.mock('firebase/functions', () => ({ getFunctions: jest.fn(), httpsCallable: jest.fn() }));
 const call = jest.fn();
 beforeEach(() => { jest.clearAllMocks(); (httpsCallable as jest.Mock).mockReturnValue(call); });
@@ -20,4 +25,17 @@ test('calls the debate service with session identity and returns the complete re
 test('propagates service failures for retry', async () => {
   call.mockRejectedValue(new Error('offline'));
   await expect(sendDebateMessage(request)).rejects.toThrow('offline');
+});
+
+test('loads at most one session for this user, module, and step, most recent first', async () => {
+  const data = { messages: [], studentTurnCount: 0, status: 'active' };
+  jest.mocked(getDocs).mockResolvedValue({ docs: [{ id: 'latest', data: () => data }] } as never);
+
+  await expect(getLatestDebateSession('student', 'm', 's')).resolves.toEqual({ ...data, id: 'latest' });
+  expect(collection).toHaveBeenCalledWith({}, 'users', 'student', 'debateSessions');
+  expect(where).toHaveBeenNthCalledWith(1, 'moduleId', '==', 'm');
+  expect(where).toHaveBeenNthCalledWith(2, 'stepId', '==', 's');
+  expect(orderBy).toHaveBeenCalledWith('updatedAt', 'desc');
+  expect(limit).toHaveBeenCalledWith(1);
+  expect(getDocs).toHaveBeenCalledWith(jest.mocked(query).mock.results[0].value);
 });
