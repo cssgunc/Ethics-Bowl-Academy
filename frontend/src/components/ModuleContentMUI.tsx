@@ -55,6 +55,9 @@ export default function ModuleContentMUI({
   >({});
   const [nextEnabled, setNextEnabled] = useState(true);
   const theme = useTheme();
+  const completedStepIds = new Set(userProgress?.completedStepIds);
+  const nextStepIndex = steps.findIndex((step) => !completedStepIds.has(step.id));
+  const allStepsCompleted = steps.length > 0 && nextStepIndex === -1;
   const activeStep = showSteps ? steps[currentStepIndex] : undefined;
   const debateKey = activeStep?.type === "debate"
     ? JSON.stringify([userId, moduleId, activeStep.id])
@@ -78,9 +81,8 @@ export default function ModuleContentMUI({
   const handleNavigateToStep = async (stepIndex: number) => {
     if (!userId || !moduleId) return;
 
-    // Check if step is navigable (completed or next)
-    const completedCount = userProgress?.completedStepIds.length || 0;
-    if (stepIndex > completedCount) return;
+    const step = steps[stepIndex];
+    if (!step || (stepIndex !== nextStepIndex && !completedStepIds.has(step.id))) return;
 
     if (!userProgress) {
       await startUserProgress(userId, moduleId);
@@ -642,19 +644,20 @@ export default function ModuleContentMUI({
             </Typography>
           </Box>
           <Box className="flex flex-row gap-5 mt-5 flex-wrap">
-            {Array.from({ length: steps.length }, (_, i) => i + 1).map(
+            {steps.map(
               (step, idx) => {
-                const isCompleted =
-                  userProgress && step <= userProgress.completedStepIds.length;
-                const isNext = userProgress
-                  ? step === userProgress.completedStepIds.length + 1
-                  : step === 1;
-                const navigable = isCompleted || isNext;
+                const stepNumber = idx + 1;
+                const isCompleted = completedStepIds.has(step.id);
+                const navigable = isCompleted || idx === nextStepIndex;
 
                 return (
                   <Box
-                    key={step}
-                    onClick={() => navigable && handleNavigateToStep(idx)}
+                    key={step.id}
+                    component="button"
+                    type="button"
+                    aria-label={`Step ${stepNumber}${isCompleted ? ", complete" : ""}`}
+                    disabled={!navigable}
+                    onClick={() => void handleNavigateToStep(idx)}
                     sx={{
                       transition: "all 0.3s ease",
                       cursor: navigable ? "pointer" : "default",
@@ -672,7 +675,7 @@ export default function ModuleContentMUI({
                           transition: "all 0.3s ease",
                         }}
                       >
-                        {step}
+                        {stepNumber}
                       </div>
                     ) : (
                       <div
@@ -685,35 +688,35 @@ export default function ModuleContentMUI({
                           transition: "all 0.3s ease",
                         }}
                       >
-                        {step}
+                        {stepNumber}
                       </div>
                     )}
                   </Box>
                 );
               },
             )}
-            {steps.length > 0 &&
-              userProgress?.completedStepIds.length === steps.length && (
-                <Box
+            {allStepsCompleted && (
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  transition: "all 0.3s ease",
+                  "&:hover": {
+                    transform: "scale(1.1)",
+                  },
+                }}
+              >
+                <CheckCircleIcon
+                  titleAccess="Module complete"
                   sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    transition: "all 0.3s ease",
-                    "&:hover": {
-                      transform: "scale(1.1)",
-                    },
+                    color: (t) => t.palette.success.main,
+                    fontSize: "2rem",
+                    alignSelf: "center",
+                    filter: "drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1))",
                   }}
-                >
-                  <CheckCircleIcon
-                    sx={{
-                      color: (t) => t.palette.success.main,
-                      fontSize: "2rem",
-                      alignSelf: "center",
-                      filter: "drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1))",
-                    }}
-                  />
-                </Box>
-              )}
+                />
+              </Box>
+            )}
           </Box>
         </Box>
 
