@@ -9,6 +9,7 @@ import FlashcardsEditorModal from "./step-editors/FlashcardsEditorModal";
 import FreeResponseEditorModal from "./step-editors/FreeResponseEditorModal";
 import PollEditorModal from "./step-editors/PollEditorModal";
 import SortingEditorModal from "./step-editors/SortingEditorModal";
+import AdditionalResourcesEditorModal from "./step-editors/AdditionalResourcesEditorModal";
 
 interface StepEditorModalProps {
   moduleId: string;
@@ -86,6 +87,17 @@ export default function StepEditorModal({
     case "poll":
       return (
         <PollEditorModal
+          moduleId={moduleId}
+          step={step}
+          onClose={onClose}
+          onBack={handleBack}
+          onSave={onSave}
+        />
+      );
+
+    case "additionalResources":
+      return (
+        <AdditionalResourcesEditorModal
           moduleId={moduleId}
           step={step}
           onClose={onClose}

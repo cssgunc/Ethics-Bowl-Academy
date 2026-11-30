@@ -7,6 +7,7 @@ import { ref, uploadBytes, getDownloadURL, deleteObject } from 'firebase/storage
 import { collection, addDoc, serverTimestamp } from 'firebase/firestore';
 import { storage, db } from '@/lib/firebase/firebaseConfig';
 import PdfSearchModal from './PdfSearchModal';
+import { v4 as uuidv4 } from 'uuid';
 
 interface AddResourcesModalProps {
   moduleId: string;
@@ -30,8 +31,7 @@ export default function AdditionalResourcesEditorModal({
   onSave,
   step
 }: AddResourcesModalProps) {
-  const { modules, createNewStep, updateStepData, userId } = useModuleStore();
-  const module = modules.find(m => m.id === moduleId);
+  const { userId } = useModuleStore();
 
   const [formData, setFormData] = useState({
     title: step?.title || '',
@@ -219,28 +219,24 @@ const handleSave = async () => {
       all: resources,
     };
 
-    if (step) {
-      // Update existing step
-      const updates: Partial<AdditionalResourcesStep> = {
-        title: formData.title.trim(),
-        resources: resourcesData as any,
-        isOptional: formData.isOptional,
-      };
-      await updateStepData(moduleId, step.id, updates);
-    } else {
-      // Create new step
-      const order = module?.steps?.length || 0;
-      const stepData = {
-        moduleId,
-        type: 'additionalResources' as const,
-        title: formData.title.trim(),
-        resources: resourcesData as any,
-        isOptional: formData.isOptional,
-        order,
-        createdBy: userId,
-      };
-      await createNewStep(moduleId, stepData);
-    }
+    // Like the other step editors, hand the step to the module draft; it is
+    // written to Firestore when the module is saved.
+    const stepData: AdditionalResourcesStep = {
+      id: step?.id || uuidv4(),
+      moduleId,
+      type: 'additionalResources',
+      title: formData.title.trim(),
+      resources: resourcesData,
+      isOptional: formData.isOptional,
+      order: step?.order ?? 0, // Managed by parent
+      createdBy: step?.createdBy || userId,
+      createdAt: step?.createdAt || new Date(),
+      updatedAt: new Date(),
+      // This editor has no estimate field; keep one set elsewhere (e.g. by import).
+      ...(step?.estimatedMinutes ? { estimatedMinutes: step.estimatedMinutes } : {}),
+    };
+
+    onSave(stepData);
     onClose();
   } catch (error: any) {
     console.error('Error saving additional resources step:', error);
