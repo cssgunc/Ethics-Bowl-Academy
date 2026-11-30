@@ -12,6 +12,8 @@ export interface DebateSession {
   messages: DebateMessage[];
   studentTurnCount: number;
   status: "active" | "complete";
+  // Epoch ms; set by debateTurn while a request is in flight.
+  lockedUntil?: number;
   createdAt: admin.firestore.Timestamp;
   updatedAt: admin.firestore.Timestamp;
 }
