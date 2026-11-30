@@ -14,7 +14,7 @@ test('calls the debate service with session identity and returns the complete re
   const response = { sessionId: 'session', reply: 'Consider fairness.', studentTurnCount: 2, isComplete: false };
   call.mockResolvedValue({ data: response });
   expect(await sendDebateMessage({ ...request, sessionId: 'session' })).toEqual(response);
-  expect(httpsCallable).toHaveBeenCalledWith(undefined, 'sendDebateMessage');
+  expect(httpsCallable).toHaveBeenCalledWith(undefined, 'debateTurn');
   expect(call).toHaveBeenCalledWith({ ...request, sessionId: 'session' });
 });
 test('propagates service failures for retry', async () => {

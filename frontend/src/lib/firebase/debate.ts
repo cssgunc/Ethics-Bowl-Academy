@@ -19,7 +19,7 @@ export async function sendDebateMessage(request: DebateMessageRequest): Promise<
   if (!request.message.trim()) throw new Error('Enter a message.');
   if (request.message.length > 2000) throw new Error('Messages must be 2,000 characters or fewer.');
   if (!app) throw new Error('Debate service is unavailable. Please try again later.');
-  const send = httpsCallable<DebateMessageRequest, DebateMessageResponse>(getFunctions(app), 'sendDebateMessage');
+  const send = httpsCallable<DebateMessageRequest, DebateMessageResponse>(getFunctions(app), 'debateTurn');
   const result = await send({ ...request, message: request.message.trim() });
   return result.data;
 }
