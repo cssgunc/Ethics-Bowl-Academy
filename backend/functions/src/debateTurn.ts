@@ -1,4 +1,5 @@
 import * as admin from "firebase-admin";
+import {FieldValue} from "firebase-admin/firestore";
 import {logger} from "firebase-functions";
 import {defineSecret} from "firebase-functions/params";
 import {HttpsError, onCall} from "firebase-functions/v2/https";
@@ -248,8 +249,8 @@ export const debateTurn = onCall(
         }
         tx.update(ref, {lockedUntil: now + LOCK_MS});
         tx.set(usageRef, {
-          count: admin.firestore.FieldValue.increment(1),
-          updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          count: FieldValue.increment(1),
+          updatedAt: FieldValue.serverTimestamp(),
         }, {merge: true});
         return s;
       });
@@ -336,7 +337,7 @@ export const debateTurn = onCall(
     } finally {
       if (sessionRef) {
         await sessionRef.update({
-          lockedUntil: admin.firestore.FieldValue.delete(),
+          lockedUntil: FieldValue.delete(),
         }).catch(() => logger.error("debateTurn lock release failed", {
           uid, sessionId,
         }));
