@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useState, useEffect } from "react";
 import { Box, Typography, Button, useTheme } from "@mui/material";
 import {
   getModuleById,
@@ -22,6 +22,7 @@ import {
   AdditionalResourcesStep,
   UserProgress,
 } from "@/lib/firebase/types";
+import DebateStepView from "./DebateStepView";
 import FreeResponseStepView from "./FreeResponseStepView";
 import VideoStepView from "./VideoStepView";
 import FlashcardsStepView from "./FlashcardsStepView";
@@ -48,11 +49,22 @@ export default function ModuleContentMUI({
   const [userProgress, setUserProgress] = useState<UserProgress | null>(null);
   const [showSteps, setShowSteps] = useState(false);
   const [currentStepIndex, setCurrentStepIndex] = useState(0);
+  const [readyDebateKey, setReadyDebateKey] = useState<string | null>(null);
   const [freeResponsesByStepId, setFreeResponsesByStepId] = useState<
     Record<string, string>
   >({});
   const [nextEnabled, setNextEnabled] = useState(true);
   const theme = useTheme();
+  const completedStepIds = new Set(userProgress?.completedStepIds);
+  const nextStepIndex = steps.findIndex((step) => !completedStepIds.has(step.id));
+  const allStepsCompleted = steps.length > 0 && nextStepIndex === -1;
+  const activeStep = showSteps ? steps[currentStepIndex] : undefined;
+  const debateKey = activeStep?.type === "debate"
+    ? JSON.stringify([userId, moduleId, activeStep.id])
+    : null;
+  const handleDebateReadyChange = useCallback((ready: boolean) => {
+    setReadyDebateKey(ready ? debateKey : null);
+  }, [debateKey]);
 
   const handleStartModule = async () => {
     if (!userId || !moduleId) return;
@@ -69,9 +81,8 @@ export default function ModuleContentMUI({
   const handleNavigateToStep = async (stepIndex: number) => {
     if (!userId || !moduleId) return;
 
-    // Check if step is navigable (completed or next)
-    const completedCount = userProgress?.completedStepIds.length || 0;
-    if (stepIndex > completedCount) return;
+    const step = steps[stepIndex];
+    if (!step || (stepIndex !== nextStepIndex && !completedStepIds.has(step.id))) return;
 
     if (!userProgress) {
       await startUserProgress(userId, moduleId);
@@ -163,7 +174,7 @@ export default function ModuleContentMUI({
 
     if (s.type === "sorting") {
       setNextEnabled(alreadyCompleted || s.isOptional ? true : false);
-    } else if (s.type !== "quiz") {
+    } else if (s.type !== "quiz" && s.type !== "debate") {
       setNextEnabled(true);
     }
   }, [showSteps, steps, currentStepIndex, userProgress]);
@@ -194,10 +205,14 @@ export default function ModuleContentMUI({
   };
 
   // Step View with Navigation
-  if (showSteps && steps.length > 0) {
-    const currentStep = steps[currentStepIndex];
+  if (activeStep) {
+    const currentStep = activeStep;
+    const canAdvance = currentStep.type === "debate"
+      ? currentStep.isOptional || userProgress?.completedStepIds.includes(currentStep.id) || debateKey === readyDebateKey
+      : nextEnabled;
 
     const handlePrevious = async () => {
+      setReadyDebateKey(null);
       setNextEnabled(true);
       if (currentStepIndex > 0) {
         setCurrentStepIndex(currentStepIndex - 1);
@@ -209,7 +224,9 @@ export default function ModuleContentMUI({
     };
 
     const handleNext = async () => {
+      if (!canAdvance) return;
       await markStepCompleted(userId, moduleId, currentStep.id);
+      setReadyDebateKey(null);
       if (currentStepIndex < steps.length - 1) {
         setCurrentStepIndex(currentStepIndex + 1);
         refreshProgress();
@@ -288,7 +305,7 @@ export default function ModuleContentMUI({
             Step {currentStepIndex + 1} of {steps.length}
           </Typography>
           {currentStepIndex === steps.length - 1 ? (
-            nextEnabled ? (
+            canAdvance ? (
               <Button
                 variant="contained"
                 onClick={handleNext}
@@ -321,7 +338,7 @@ export default function ModuleContentMUI({
                 Finish
               </Button>
             )
-          ) : nextEnabled ? (
+          ) : canAdvance ? (
             <Button
               variant="contained"
               onClick={handleNext}
@@ -379,6 +396,14 @@ export default function ModuleContentMUI({
               alignItems: "center",
             }}
           >
+            {currentStep.type === "debate" && (
+              <DebateStepView
+                key={debateKey}
+                step={currentStep}
+                userId={userId}
+                onReadyChange={handleDebateReadyChange}
+              />
+            )}
             {currentStep.type === "video" && (
               <VideoStepView step={currentStep as VideoStep} />
             )}
@@ -619,19 +644,20 @@ export default function ModuleContentMUI({
             </Typography>
           </Box>
           <Box className="flex flex-row gap-5 mt-5 flex-wrap">
-            {Array.from({ length: steps.length }, (_, i) => i + 1).map(
+            {steps.map(
               (step, idx) => {
-                const isCompleted =
-                  userProgress && step <= userProgress.completedStepIds.length;
-                const isNext = userProgress
-                  ? step === userProgress.completedStepIds.length + 1
-                  : step === 1;
-                const navigable = isCompleted || isNext;
+                const stepNumber = idx + 1;
+                const isCompleted = completedStepIds.has(step.id);
+                const navigable = isCompleted || idx === nextStepIndex;
 
                 return (
                   <Box
-                    key={step}
-                    onClick={() => navigable && handleNavigateToStep(idx)}
+                    key={step.id}
+                    component="button"
+                    type="button"
+                    aria-label={`Step ${stepNumber}${isCompleted ? ", complete" : ""}`}
+                    disabled={!navigable}
+                    onClick={() => void handleNavigateToStep(idx)}
                     sx={{
                       transition: "all 0.3s ease",
                       cursor: navigable ? "pointer" : "default",
@@ -649,7 +675,7 @@ export default function ModuleContentMUI({
                           transition: "all 0.3s ease",
                         }}
                       >
-                        {step}
+                        {stepNumber}
                       </div>
                     ) : (
                       <div
@@ -662,35 +688,35 @@ export default function ModuleContentMUI({
                           transition: "all 0.3s ease",
                         }}
                       >
-                        {step}
+                        {stepNumber}
                       </div>
                     )}
                   </Box>
                 );
               },
             )}
-            {steps.length > 0 &&
-              userProgress?.completedStepIds.length === steps.length && (
-                <Box
+            {allStepsCompleted && (
+              <Box
+                sx={{
+                  display: "flex",
+                  alignItems: "center",
+                  transition: "all 0.3s ease",
+                  "&:hover": {
+                    transform: "scale(1.1)",
+                  },
+                }}
+              >
+                <CheckCircleIcon
+                  titleAccess="Module complete"
                   sx={{
-                    display: "flex",
-                    alignItems: "center",
-                    transition: "all 0.3s ease",
-                    "&:hover": {
-                      transform: "scale(1.1)",
-                    },
+                    color: (t) => t.palette.success.main,
+                    fontSize: "2rem",
+                    alignSelf: "center",
+                    filter: "drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1))",
                   }}
-                >
-                  <CheckCircleIcon
-                    sx={{
-                      color: (t) => t.palette.success.main,
-                      fontSize: "2rem",
-                      alignSelf: "center",
-                      filter: "drop-shadow(0 2px 4px rgba(0, 0, 0, 0.1))",
-                    }}
-                  />
-                </Box>
-              )}
+                />
+              </Box>
+            )}
           </Box>
         </Box>
 

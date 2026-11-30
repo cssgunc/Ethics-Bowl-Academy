@@ -30,3 +30,4 @@ admin.initializeApp();
 // Debate session operations
 // Debate Functions use createDebateSession/updateDebateSession from
 // "./debateSessions" after verifying the caller's UID and module access.
+export {debateTurn} from "./debateTurn";

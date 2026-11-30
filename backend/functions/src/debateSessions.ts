@@ -1,4 +1,5 @@
 import * as admin from "firebase-admin";
+import {FieldValue} from "firebase-admin/firestore";
 
 export interface DebateMessage {
   role: "user" | "assistant";
@@ -12,6 +13,8 @@ export interface DebateSession {
   messages: DebateMessage[];
   studentTurnCount: number;
   status: "active" | "complete";
+  // Epoch ms; set by debateTurn while a request is in flight.
+  lockedUntil?: number;
   createdAt: admin.firestore.Timestamp;
   updatedAt: admin.firestore.Timestamp;
 }
@@ -40,8 +43,8 @@ export async function createDebateSession(
     messages: [{role: "assistant", content: openingMessage}],
     studentTurnCount: 0,
     status: "active",
-    createdAt: admin.firestore.FieldValue.serverTimestamp(),
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    createdAt: FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
   };
   await sessionRef.set(session);
 
@@ -71,7 +74,7 @@ export async function updateDebateSession(
       (message) => message.role === "user",
     ).length,
     status,
-    updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    updatedAt: FieldValue.serverTimestamp(),
   };
   await sessionRef.update(updates);
 }

@@ -499,8 +499,11 @@ service cloud.firestore {
     // USERS
     match /users/{userId} {
       allow read: if isSignedIn();
-      allow create: if isSignedIn() && request.auth.uid == userId;
-      allow update, delete: if request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId
+                    && request.resource.data.get('isAdmin', false) == false;
+      allow update: if isSignedIn() && request.auth.uid == userId
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['isAdmin']);
+      allow delete: if isSignedIn() && request.auth.uid == userId;
       allow update: if isAdmin()
                 && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isAdmin']);
 
