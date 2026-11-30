@@ -1,11 +1,13 @@
-import { collection, doc, serverTimestamp, writeBatch } from "firebase/firestore";
+import { collection, deleteField, doc, serverTimestamp, writeBatch } from "firebase/firestore";
 import { v4 as uuid } from "uuid";
 import { auth, db } from "@/lib/firebase/firebaseConfig";
 import { createModule, deleteStep } from "@/lib/firebase/db-operations";
 import { uploadStepImage } from "@/lib/firebase/uploadStepImage";
-import { STEP_COLLECTIONS, type Step } from "@/lib/firebase/types";
+import { STEP_COLLECTIONS, type Step, type StepType } from "@/lib/firebase/types";
 import type { ImportPlan, ParsedModule, ParsedStep } from "./types";
 
+// Optional fields the file can express. Leaving one out of an updated step removes it.
+const optionalFields: Partial<Record<StepType, string[]>> = { video: ["thumbnailUrl", "durationSec"], freeResponse: ["sampleAnswer", "maxLength"] };
 const escapeAttribute = (value: string) => value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** Apply only the plan explicitly approved in the import preview. */
@@ -67,7 +69,7 @@ export async function applyImport(plan: ImportPlan, parsed: ParsedModule, images
       data = replaceStrings(data, source, `src="${escapeAttribute(url)}"`) as Record<string, unknown>;
     }
     const payload = { ...data, type: step.type, order, updatedAt: serverTimestamp() };
-    if (live) batch.update(reference, payload);
+    if (live) batch.update(reference, { ...payload, ...removedFields(step.type, data) });
     else batch.set(reference, {
       ...payload, moduleId, createdBy: userId, createdAt: serverTimestamp(),
       isOptional: data.isOptional ?? false,
@@ -109,6 +111,12 @@ function prepareData(step: ParsedStep, live?: Step): Record<string, unknown> {
     data.resources = { link: all.find(resource => resource.type === "link")?.url ?? "", pdf: all.find(resource => resource.type === "pdf")?.url ?? "", all };
   }
   return data;
+}
+
+function removedFields(type: StepType, data: Record<string, unknown>): Record<string, unknown> {
+  const removed: Record<string, unknown> = { isOptional: data.isOptional ?? false };
+  for (const key of ["estimatedMinutes", ...(optionalFields[type] ?? [])]) if (!(key in data)) removed[key] = deleteField();
+  return removed;
 }
 
 function containsString(value: unknown, source: string): boolean {

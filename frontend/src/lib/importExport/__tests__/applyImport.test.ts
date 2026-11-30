@@ -2,8 +2,8 @@ jest.mock('uuid', () => ({ v4: jest.fn() }));
 jest.mock('@/lib/firebase/firebaseConfig', () => ({ db: {}, auth: { currentUser: { uid: 'owner' } } }));
 jest.mock('@/lib/firebase/db-operations', () => ({ createModule: jest.fn(), deleteStep: jest.fn() }));
 jest.mock('@/lib/firebase/uploadStepImage', () => ({ uploadStepImage: jest.fn() }));
-jest.mock('firebase/firestore', () => ({ collection: jest.fn(), doc: jest.fn(), serverTimestamp: jest.fn(), writeBatch: jest.fn() }));
-import { collection, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
+jest.mock('firebase/firestore', () => ({ collection: jest.fn(), deleteField: jest.fn(), doc: jest.fn(), serverTimestamp: jest.fn(), writeBatch: jest.fn() }));
+import { collection, deleteField, doc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { v4 as uuid } from 'uuid';
 import { createModule, deleteStep } from '@/lib/firebase/db-operations';
 import { uploadStepImage } from '@/lib/firebase/uploadStepImage';
@@ -25,6 +25,7 @@ beforeEach(() => {
   jest.mocked(collection).mockImplementation((...parts: unknown[]) => parts.slice(1).join('/') as never);
   jest.mocked(doc).mockImplementation((...parts: unknown[]) => ({ id: typeof parts[0] === 'string' ? parts[1] ?? `auto-${++counter}` : parts.at(-1), path: parts.join('/') }) as never);
   jest.mocked(serverTimestamp).mockReturnValue('timestamp' as never);
+  jest.mocked(deleteField).mockReturnValue('deleted' as never);
   jest.mocked(writeBatch).mockReturnValue(batch as never);
   batch.commit.mockResolvedValue(undefined);
   jest.mocked(createModule).mockResolvedValue({ id: 'new-module' } as Module);
@@ -61,6 +62,17 @@ it('updates with batch.update, retains poll votes and immutable fields, and dele
   expect(batch.update.mock.calls[1][1].stepCount).toBe(2); // deleteStep decrements to the final count of 1
   expect(deleteStep).toHaveBeenCalledWith('module1', 'deleted', 'video');
   expect(batch.commit.mock.invocationCallOrder[0]).toBeLessThan(jest.mocked(deleteStep).mock.invocationCallOrder[0]);
+});
+
+it('removes optional fields that the edited file no longer contains', async () => {
+  const live = { ...baseStep, type: 'freeResponse', prompt: 'Why?', sampleAnswer: 'Because', maxLength: 500, estimatedMinutes: 5, isOptional: true } as Step;
+  const step: ParsedStep = { id: 'old', type: 'freeResponse', title: 'Reflect', line: 10, data: { prompt: 'Why now?' } };
+  const video = { ...baseStep, id: 'video', type: 'video', youtubeUrl: 'https://youtu.be/a', thumbnailUrl: 'https://example.com/t.png', durationSec: 60 } as Step;
+  const videoStep: ParsedStep = { id: 'video', type: 'video', title: 'Watch', line: 20, data: { youtubeUrl: 'https://youtu.be/a', durationSec: 90 } };
+  const parsed = parsedModule([step, videoStep], { id: 'module1' });
+  await applyImport({ ...newPlan(parsed), isNewModule: false, creates: [], updates: [{ parsed: step, live }, { parsed: videoStep, live: video }] }, parsed, [], 'owner');
+  expect(batch.update.mock.calls[0][1]).toMatchObject({ prompt: 'Why now?', sampleAnswer: 'deleted', maxLength: 'deleted', estimatedMinutes: 'deleted', isOptional: false });
+  expect(batch.update.mock.calls[1][1]).toMatchObject({ durationSec: 90, thumbnailUrl: 'deleted' });
 });
 
 it('resolves sorting assignments after generating nested IDs and does not mutate parsed data', async () => {
